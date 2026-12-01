@@ -1183,11 +1183,11 @@ function initAudio() {
   // or held chords before it hits hard digital clipping (sounds like
   // crackling / over-amplification otherwise).
   limiterNode = audioCtx.createDynamicsCompressor();
-  limiterNode.threshold.value = -6;   // start gently limiting at −6dB
-  limiterNode.knee.value      = 12;   // soft knee — transparent until needed
-  limiterNode.ratio.value     = 12;   // fairly hard ratio above threshold
-  limiterNode.attack.value    = 0.003;
-  limiterNode.release.value   = 0.15;
+  limiterNode.threshold.value = -2;   // only fires near 0dB — transparent during normal play
+  limiterNode.knee.value      = 0;    // hard knee — no compression until threshold
+  limiterNode.ratio.value     = 20;   // brick wall — catches peaks, doesn't colour dynamics
+  limiterNode.attack.value    = 0.001;
+  limiterNode.release.value   = 0.05;
 
   masterGain.connect(limiterNode);
   limiterNode.connect(audioCtx.destination);
@@ -1201,7 +1201,7 @@ let filterNodes = {};
 function updateFilterCutoffs() {
   if (!audioCtx) return;
   // 400 Hz (soft/muffled) → 2200 Hz (full, warm) — no brightness, just body
-  const cutoff = 400 * Math.pow(2200/400, Math.max(0.02, bellows));
+  const cutoff = 300 * Math.pow(3500/300, Math.max(0.02, bellows)); // wider = more expressive timbre pump
   Object.values(filterNodes).forEach(f => f.frequency.setTargetAtTime(cutoff, audioCtx.currentTime, 0.06));
 }
 
@@ -1262,7 +1262,7 @@ function startNote(semitone) {
   const filt = audioCtx.createBiquadFilter();
   filt.type = 'lowpass';
   filt.Q.value = 0.5;
-  filt.frequency.value = 400 * Math.pow(2200/400, Math.max(0.02, bellows));
+  filt.frequency.value = 300 * Math.pow(3500/300, Math.max(0.02, bellows));
   filt.connect(reverbNode);
   filt.connect(masterGain);
   filterNodes[key] = filt;
@@ -1279,16 +1279,22 @@ function startNote(semitone) {
 
   const loadPromises = [];
 
-  // Build a voice for each active reed stop
+  // Build a voice for each active reed stop.
+  // Normalise total stop volume so stacking stops changes timbre, not loudness.
+  // Without this, Bass+Male+Female+Coupler sums to 2.80 at the env input,
+  // which was the root cause of the distortion reported during extended play.
+  const totalStopVol = [...activeReeds].reduce((s, r) => s + REED_CONFIG[r].vol, 0);
+  const normFactor   = Math.min(1, 0.9 / totalStopVol);
+
   for (const reedName of activeReeds) {
     const cfg = REED_CONFIG[reedName];
     const targetMidi = baseMidi + cfg.semitoneOffset;
     const rootMidi   = nearestSample(Math.max(36, Math.min(84, targetMidi)));
     const rate       = Math.pow(2, (targetMidi - rootMidi) / 12);
 
-    // Per-voice gain for volume balance between reed types
+    // Per-voice gain — normalised so total never exceeds 0.9
     const voiceGain = audioCtx.createGain();
-    voiceGain.gain.value = cfg.vol;
+    voiceGain.gain.value = cfg.vol * normFactor;
     voiceGain.connect(env);
     note.nodes.push(voiceGain);
 
@@ -1350,7 +1356,7 @@ function stopAllNotes() {
 }
 
 /* ─── BELLOWS ENGINE ─── */
-const BELLOW_DECAY     = 0.96;
+const BELLOW_DECAY     = 0.993; // half-volume at ~4s, inaudible at ~15s — modulation + sustain
 const BELLOW_PUMP_RATE = 0.045;
 const BELLOW_GYRO_SCALE = 1.8;
 
