@@ -776,6 +776,167 @@
       .knob-cap { width: 15px; height: 15px; }
       .knob-name { font-size: clamp(0.38rem, 1vh, 0.5rem); margin-top: 2px; }
     }
+
+    /* ─── DEBUG PANEL ─── */
+    #debug-panel {
+      position: fixed;
+      top: 8px; right: 8px;
+      width: min(320px, 90vw);
+      max-height: 70vh;
+      background: rgba(8, 4, 1, 0.97);
+      border: 1px solid rgba(200, 154, 70, 0.4);
+      border-radius: 6px;
+      font-family: 'Courier New', monospace;
+      font-size: 10px;
+      color: rgba(245, 237, 216, 0.85);
+      z-index: 999;
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.7);
+    }
+    #debug-panel.visible { display: flex; }
+
+    #debug-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 10px;
+      background: rgba(200, 154, 70, 0.1);
+      border-bottom: 1px solid rgba(200, 154, 70, 0.25);
+      flex-shrink: 0;
+    }
+    #debug-header span {
+      color: var(--gold);
+      font-weight: bold;
+      letter-spacing: .08em;
+      font-size: 11px;
+    }
+    #debug-clear-btn {
+      background: none; border: 1px solid rgba(200,154,70,.3);
+      color: rgba(200,154,70,.6); border-radius: 3px;
+      padding: 1px 6px; cursor: pointer; font-family: inherit; font-size: 9px;
+    }
+    #debug-clear-btn:hover { background: rgba(200,154,70,.12); }
+
+    #debug-meters {
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      flex-shrink: 0;
+      border-bottom: 1px solid rgba(200,154,70,.1);
+    }
+    .dbg-row { display: flex; align-items: center; gap: 6px; }
+    .dbg-label {
+      width: 72px;
+      color: rgba(200,154,70,.55);
+      font-size: 9px;
+      flex-shrink: 0;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+    }
+    .dbg-bar-track {
+      flex: 1;
+      height: 6px;
+      background: rgba(255,255,255,.06);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    .dbg-bar-fill {
+      height: 100%;
+      border-radius: 2px;
+      width: 0%;
+      transition: width .08s linear;
+    }
+    .dbg-bar-fill.bellows   { background: linear-gradient(90deg, #8b4a1a, var(--gold)); }
+    .dbg-bar-fill.gain-tgt  { background: rgba(100,180,255,.75); }
+    .dbg-bar-fill.gain-act  { background: rgba(100,255,180,.75); }
+    .dbg-bar-fill.rms       { background: rgba(255,180,80,.85); }
+    .dbg-bar-fill.peak      { background: rgba(255,80,80,.85); }
+    .dbg-val {
+      width: 48px;
+      text-align: right;
+      color: rgba(245,237,216,.5);
+      font-size: 9px;
+      flex-shrink: 0;
+    }
+
+    #debug-flags {
+      padding: 5px 10px;
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+      flex-wrap: wrap;
+      border-bottom: 1px solid rgba(200,154,70,.1);
+    }
+    .dbg-flag {
+      font-size: 9px;
+      padding: 1px 6px;
+      border-radius: 10px;
+      border: 1px solid rgba(255,255,255,.1);
+      color: rgba(245,237,216,.3);
+      letter-spacing: .04em;
+    }
+    .dbg-flag.warn  { border-color: rgba(255,180,0,.5);  color: rgba(255,185,0,.9);   background: rgba(255,180,0,.07); }
+    .dbg-flag.error { border-color: rgba(255,60,60,.6);  color: rgba(255,90,90,.95);  background: rgba(255,60,60,.09); }
+    .dbg-flag.ok    { border-color: rgba(80,255,120,.3); color: rgba(80,255,120,.75); background: rgba(80,255,120,.05); }
+
+    #debug-stats {
+      padding: 4px 10px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2px 10px;
+      font-size: 9px;
+      color: rgba(245,237,216,.35);
+      flex-shrink: 0;
+      border-bottom: 1px solid rgba(200,154,70,.1);
+    }
+    #debug-stats span { color: rgba(245,237,216,.75); }
+
+    #debug-log {
+      flex: 1;
+      overflow-y: auto;
+      padding: 4px 10px 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-height: 60px;
+      max-height: 160px;
+    }
+    #debug-log::-webkit-scrollbar { width: 3px; }
+    #debug-log::-webkit-scrollbar-thumb { background: rgba(200,154,70,.3); border-radius: 2px; }
+    .dbg-entry {
+      display: flex;
+      gap: 6px;
+      font-size: 9px;
+      line-height: 1.4;
+      border-left: 2px solid transparent;
+      padding-left: 4px;
+    }
+    .dbg-entry.info  { border-color: rgba(200,154,70,.3); color: rgba(245,237,216,.5); }
+    .dbg-entry.warn  { border-color: rgba(255,180,0,.6);  color: rgba(255,185,0,.85); }
+    .dbg-entry.error { border-color: rgba(255,80,80,.7);  color: rgba(255,100,100,.95); }
+    .dbg-time { color: rgba(245,237,216,.22); flex-shrink: 0; width: 46px; }
+
+    #debug-toggle-btn {
+      font-size: clamp(0.42rem, 1.1vw, 0.52rem);
+      letter-spacing: .05em;
+      padding: 2px 7px;
+      border-radius: 3px;
+      border: 1px solid rgba(200,154,70,.2);
+      background: transparent;
+      color: rgba(200,154,70,.4);
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: all .2s;
+      font-family: 'Cormorant Garamond', serif;
+    }
+    #debug-toggle-btn.active {
+      border-color: rgba(200,154,70,.55);
+      color: var(--gold);
+      background: rgba(200,154,70,.09);
+    }
   </style>
 </head>
 <body>
@@ -791,6 +952,7 @@
         <p>Gyroscope Bellows</p>
       </div>
       <div id="status-badge">Tap to begin</div>
+      <button id="debug-toggle-btn" title="Toggle audio debug panel (press D)">DBG</button>
     </div>
 
     <!-- BELLOWS -->
@@ -877,6 +1039,54 @@
 
   <div id="frame-bottom"></div>
 </div><!-- /app -->
+
+<!-- DEBUG PANEL -->
+<div id="debug-panel">
+  <div id="debug-header">
+    <span>⬛ Audio Debug</span>
+    <button id="debug-clear-btn">CLR</button>
+  </div>
+  <div id="debug-meters">
+    <div class="dbg-row">
+      <div class="dbg-label">Bellows</div>
+      <div class="dbg-bar-track"><div class="dbg-bar-fill bellows" id="dm-bellows"></div></div>
+      <div class="dbg-val" id="dv-bellows">0.000</div>
+    </div>
+    <div class="dbg-row">
+      <div class="dbg-label">Gain Tgt</div>
+      <div class="dbg-bar-track"><div class="dbg-bar-fill gain-tgt" id="dm-gain-tgt"></div></div>
+      <div class="dbg-val" id="dv-gain-tgt">0.000</div>
+    </div>
+    <div class="dbg-row">
+      <div class="dbg-label">Gain Act</div>
+      <div class="dbg-bar-track"><div class="dbg-bar-fill gain-act" id="dm-gain-act"></div></div>
+      <div class="dbg-val" id="dv-gain-act">0.000</div>
+    </div>
+    <div class="dbg-row">
+      <div class="dbg-label">Output RMS</div>
+      <div class="dbg-bar-track"><div class="dbg-bar-fill rms" id="dm-rms"></div></div>
+      <div class="dbg-val" id="dv-rms">-∞</div>
+    </div>
+    <div class="dbg-row">
+      <div class="dbg-label">Peak</div>
+      <div class="dbg-bar-track"><div class="dbg-bar-fill peak" id="dm-peak"></div></div>
+      <div class="dbg-val" id="dv-peak">-∞</div>
+    </div>
+  </div>
+  <div id="debug-flags">
+    <div class="dbg-flag" id="df-ctx">CTX: —</div>
+    <div class="dbg-flag" id="df-mismatch">MISMATCH: 0</div>
+    <div class="dbg-flag" id="df-clip">CLIP: 0</div>
+    <div class="dbg-flag" id="df-notes">NOTES: 0</div>
+  </div>
+  <div id="debug-stats">
+    <div>Time: <span id="ds-time">—</span></div>
+    <div>Latency: <span id="ds-lat">—</span></div>
+    <div>Nodes: <span id="ds-nodes">—</span></div>
+    <div>Pending: <span id="ds-pending">—</span></div>
+  </div>
+  <div id="debug-log"></div>
+</div>
 
 <!-- PERMISSION OVERLAY -->
 <div id="gyro-overlay">
@@ -1111,6 +1321,18 @@ let gyroActive = false;
 let motionActive = false; // true once devicemotion rotationRate fires — preferred over delta orientation
 let bellowsPumpActive = false;
 
+/* ─── DEBUG STATE ─── */
+let analyserNode = null;
+let debugEnabled = false;
+const debugLog = [];
+const MAX_DBG_LOG = 60;
+let clipCount = 0;
+let mismatchCount = 0;
+let debugRaf = null;
+let _analyserBuf = null;  // reusable Float32Array — avoids GC churn in RAF loop
+let _lastMismatch = false;
+let _lastClip = false;
+
 /* ─── FREQUENCIES ─── */
 function midiToFreq(midi) { return 440 * Math.pow(2, (midi - 69) / 12); }
 function noteFreq(semitone, oct) { return midiToFreq(60 + semitone + (oct - 4) * 12); }
@@ -1191,10 +1413,19 @@ function initAudio() {
   limiterNode.release.value   = 0.05;
 
   masterGain.connect(limiterNode);
-  limiterNode.connect(audioCtx.destination);
+
+  // AnalyserNode sits after the limiter so we measure the final output signal
+  // that actually reaches the speakers — lets us cross-check bellows level vs
+  // real output RMS/peak in the debug panel.
+  analyserNode = audioCtx.createAnalyser();
+  analyserNode.fftSize = 1024;
+  analyserNode.smoothingTimeConstant = 0.25; // fast response — debug needs raw data
+  limiterNode.connect(analyserNode);
+  analyserNode.connect(audioCtx.destination);
 
   buildReverb(audioCtx);
   preloadCoreSamples();
+  dbg(`Audio init: ${audioCtx.sampleRate} Hz / lat ${((audioCtx.outputLatency||audioCtx.baseLatency||0)*1000).toFixed(1)}ms`, 'info');
 }
 
 /* ─── FILTER ─── */
@@ -1249,6 +1480,8 @@ function startNote(semitone) {
   // Fast retrigger: cut any existing note on this key (active or pending)
   // immediately and cleanly — guarantees no orphaned nodes either way.
   if (activeOscs[key]) releaseNote(key, 20);
+
+  dbg(`▶ s${semitone} [${[...activeReeds].join('+')}] bel=${bellows.toFixed(2)}`, 'info');
 
   const note = { semitone, released: false, envGain: null, filt: null, nodes: [] };
   activeOscs[key] = note;
@@ -1346,6 +1579,7 @@ function stopNote(semitone) {
   if (!activeOscs[key]) return;
   const el = document.querySelector(`[data-semitone="${semitone}"]`);
   if (el) el.classList.remove('pressed');
+  dbg(`■ s${semitone} bel=${bellows.toFixed(2)}`, 'info');
   releaseNote(key, 120); // 120ms release tail
 }
 
@@ -1379,6 +1613,126 @@ setInterval(() => {
     updateFilterCutoffs();
   }
 }, 40);
+
+/* ─── DEBUG FUNCTIONS ─── */
+
+function dbg(msg, level = 'info') {
+  if (!debugEnabled) return;
+  const t = audioCtx ? audioCtx.currentTime.toFixed(2) : '—';
+  debugLog.push({ t, msg, level });
+  if (debugLog.length > MAX_DBG_LOG) debugLog.shift();
+  _renderDebugLog();
+}
+
+function _renderDebugLog() {
+  const el = document.getElementById('debug-log');
+  if (!el) return;
+  el.innerHTML = '';
+  debugLog.forEach(({ t, msg, level }) => {
+    const row = document.createElement('div');
+    row.className = `dbg-entry ${level}`;
+    row.innerHTML = `<span class="dbg-time">${t}s</span><span>${msg}</span>`;
+    el.appendChild(row);
+  });
+  el.scrollTop = el.scrollHeight;
+}
+
+function updateDebugMeters() {
+  if (!debugEnabled) { debugRaf = null; return; }
+  debugRaf = requestAnimationFrame(updateDebugMeters);
+
+  // ── Bellows ──
+  document.getElementById('dm-bellows').style.width = (bellows * 100) + '%';
+  document.getElementById('dv-bellows').textContent = bellows.toFixed(3);
+
+  // ── masterGain ──
+  const gainTarget = masterGain ? Math.min(1, bellows * 0.9) : 0;
+  const gainActual = masterGain ? masterGain.gain.value : 0;
+  document.getElementById('dm-gain-tgt').style.width = (gainTarget * 100) + '%';
+  document.getElementById('dv-gain-tgt').textContent = gainTarget.toFixed(3);
+  document.getElementById('dm-gain-act').style.width = (Math.min(1, gainActual) * 100) + '%';
+  document.getElementById('dv-gain-act').textContent = gainActual.toFixed(3);
+
+  // ── AnalyserNode — real output level ──
+  let rmsDb = -Infinity, peakAbs = 0;
+  if (analyserNode && audioCtx) {
+    const bufSize = analyserNode.fftSize;
+    if (!_analyserBuf || _analyserBuf.length !== bufSize) _analyserBuf = new Float32Array(bufSize);
+    analyserNode.getFloatTimeDomainData(_analyserBuf);
+    let sumSq = 0;
+    for (let i = 0; i < bufSize; i++) {
+      const v = _analyserBuf[i];
+      sumSq += v * v;
+      if (Math.abs(v) > peakAbs) peakAbs = Math.abs(v);
+    }
+    const rms = Math.sqrt(sumSq / bufSize);
+    rmsDb = rms > 1e-9 ? 20 * Math.log10(rms) : -Infinity;
+  }
+  const peakDb = peakAbs > 1e-9 ? 20 * Math.log10(peakAbs) : -Infinity;
+
+  // Map −60 dBFS…0 dBFS → 0…100%
+  const rmsNorm  = isFinite(rmsDb)  ? Math.max(0, Math.min(1, (rmsDb  + 60) / 60)) : 0;
+  const peakNorm = isFinite(peakDb) ? Math.max(0, Math.min(1, (peakDb + 60) / 60)) : 0;
+  document.getElementById('dm-rms').style.width   = (rmsNorm  * 100) + '%';
+  document.getElementById('dm-peak').style.width  = (peakNorm * 100) + '%';
+  document.getElementById('dv-rms').textContent   = isFinite(rmsDb)  ? rmsDb.toFixed(1)  + ' dB' : '-∞';
+  document.getElementById('dv-peak').textContent  = isFinite(peakDb) ? peakDb.toFixed(1) + ' dB' : '-∞';
+
+  // ── Clipping detection (rising edge only — avoids log spam) ──
+  const isClip = peakAbs > 0.99;
+  if (isClip && !_lastClip) {
+    clipCount++;
+    document.getElementById('df-clip').textContent = `CLIP: ${clipCount}`;
+    document.getElementById('df-clip').className = 'dbg-flag error';
+    dbg(`⚡ CLIP — peak ${peakAbs.toFixed(4)} (${peakDb.toFixed(1)} dBFS)`, 'error');
+  } else if (!isClip && clipCount === 0) {
+    document.getElementById('df-clip').className = 'dbg-flag';
+  }
+  _lastClip = isClip;
+
+  // ── Mismatch: bellows high + notes playing + output silent (rising edge only) ──
+  const noteCount  = Object.keys(activeOscs).length;
+  const rmsLinear  = isFinite(rmsDb) ? Math.pow(10, rmsDb / 20) : 0;
+  const isMismatch = bellows > 0.3 && rmsLinear < 0.005 && noteCount > 0;
+  if (isMismatch && !_lastMismatch) {
+    mismatchCount++;
+    document.getElementById('df-mismatch').textContent = `MISMATCH: ${mismatchCount}`;
+    document.getElementById('df-mismatch').className = 'dbg-flag warn';
+    dbg(`⚠ MISMATCH — bel=${bellows.toFixed(2)} rms=${isFinite(rmsDb)?rmsDb.toFixed(1):'-∞'}dB notes=${noteCount}`, 'warn');
+  }
+  _lastMismatch = isMismatch;
+
+  // ── Notes / flags ──
+  document.getElementById('df-notes').textContent = `NOTES: ${noteCount}`;
+  document.getElementById('df-notes').className = noteCount > 0 ? 'dbg-flag ok' : 'dbg-flag';
+
+  // ── AudioContext health ──
+  if (audioCtx) {
+    const ctxOk = audioCtx.state === 'running';
+    document.getElementById('df-ctx').textContent = `CTX: ${audioCtx.state}`;
+    document.getElementById('df-ctx').className   = ctxOk ? 'dbg-flag ok' : 'dbg-flag warn';
+    document.getElementById('ds-time').textContent = audioCtx.currentTime.toFixed(2) + 's';
+    const lat = ((audioCtx.outputLatency ?? audioCtx.baseLatency ?? 0) * 1000);
+    document.getElementById('ds-lat').textContent = lat.toFixed(1) + 'ms';
+  }
+  document.getElementById('ds-nodes').textContent   = Object.keys(activeOscs).length;
+  document.getElementById('ds-pending').textContent = Object.keys(pendingRelease).length;
+}
+
+function toggleDebug() {
+  debugEnabled = !debugEnabled;
+  const panel = document.getElementById('debug-panel');
+  const btn   = document.getElementById('debug-toggle-btn');
+  panel.classList.toggle('visible', debugEnabled);
+  btn.classList.toggle('active', debugEnabled);
+  if (debugEnabled) {
+    _renderDebugLog();
+    updateDebugMeters();
+    dbg('Debug panel opened', 'info');
+  } else {
+    if (debugRaf) { cancelAnimationFrame(debugRaf); debugRaf = null; }
+  }
+}
 
 /* ─── GYROSCOPE ─── */
 function handleOrientation(e) {
@@ -1435,6 +1789,7 @@ function handleDeviceMotion(e) {
         document.getElementById('status-badge').textContent = 'Gyro Active';
         document.getElementById('status-badge').classList.add('active');
       }
+      if (!motionActive) dbg(`📡 devicemotion active speed=${speed.toFixed(1)}°/s`, 'info');
       motionActive = true; // signal handleOrientation to skip bellows (avoid double-counting)
       bellows = Math.min(1, bellows + (speed / 300) * BELLOW_GYRO_SCALE);
     }
@@ -1570,6 +1925,7 @@ window.addEventListener('keydown', e => {
   if (e.repeat) return;
   const key = e.key.toLowerCase();
   if (key === ' ') { initAudio(); bellowsPumpActive = true; return; }
+  if (key === 'd' && !e.ctrlKey && !e.metaKey && !e.altKey) { toggleDebug(); return; }
   if (kbMap[key] !== undefined) {
     initAudio();
     startNote(kbMap[key]);
@@ -1675,6 +2031,19 @@ const manualBtn = document.getElementById('bellow-manual-btn');
 manualBtn.addEventListener('pointerdown', () => { initAudio(); bellowsPumpActive = true; });
 manualBtn.addEventListener('pointerup',   () => { bellowsPumpActive = false; });
 manualBtn.addEventListener('pointerleave',() => { bellowsPumpActive = false; });
+
+/* ─── DEBUG CONTROLS ─── */
+document.getElementById('debug-toggle-btn').addEventListener('click', toggleDebug);
+document.getElementById('debug-clear-btn').addEventListener('click', () => {
+  debugLog.length = 0;
+  clipCount = 0; mismatchCount = 0;
+  _lastMismatch = false; _lastClip = false;
+  document.getElementById('df-clip').textContent     = 'CLIP: 0';
+  document.getElementById('df-clip').className       = 'dbg-flag';
+  document.getElementById('df-mismatch').textContent = 'MISMATCH: 0';
+  document.getElementById('df-mismatch').className   = 'dbg-flag';
+  _renderDebugLog();
+});
 
 /* ─── START OVERLAY ─── */
 document.getElementById('start-btn').addEventListener('click', async () => {
