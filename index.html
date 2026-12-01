@@ -1108,6 +1108,7 @@ let currentScale = 'pentatonic';
 let playMode = 'sustain';
 let useGyro = false;
 let gyroActive = false;
+let motionActive = false; // true once devicemotion rotationRate fires — preferred over delta orientation
 let bellowsPumpActive = false;
 
 /* ─── FREQUENCIES ─── */
@@ -1365,8 +1366,16 @@ setInterval(() => {
   bellows = Math.max(0, Math.min(1, bellows));
   if (bellowsPumpActive) bellows = Math.min(1, bellows + BELLOW_PUMP_RATE);
   document.getElementById('bellows-fill').style.width = (bellows * 100) + '%';
-  if (masterGain) {
-    masterGain.gain.setTargetAtTime(bellows * 0.9, audioCtx.currentTime, 0.04);
+  if (masterGain && audioCtx) {
+    // Cancel accumulated automation events before setting the new target.
+    // Without this, repeated setTargetAtTime calls stack up in the timeline,
+    // which can cause unexpected gain behaviour on some browsers during rapid
+    // pumping. cancelScheduledValues + setValueAtTime anchors the CURRENT
+    // gain so the next exponential ramp starts from a known value.
+    const t = audioCtx.currentTime;
+    masterGain.gain.cancelScheduledValues(t);
+    masterGain.gain.setValueAtTime(masterGain.gain.value, t);
+    masterGain.gain.setTargetAtTime(bellows * 0.9, t, 0.06); // TC 0.06 for smoother ride
     updateFilterCutoffs();
   }
 }, 40);
@@ -1384,18 +1393,27 @@ function handleOrientation(e) {
     document.getElementById('status-badge').classList.add('active');
   }
 
-  // Delta-based pump feel (preferred)
-  if (lastBeta !== null) {
-    const db = Math.abs(beta  - lastBeta);
-    const dg = Math.abs(gamma - lastGamma);
-    if (db < 30 && dg < 30) {
+  // Delta-based bellows — used only as FALLBACK when devicemotion (rotationRate)
+  // is not available.  motionActive is set true by handleDeviceMotion on first
+  // meaningful motion event; once set we skip the delta path to avoid
+  // double-counting bellows (both events fire on iOS and modern Android).
+  //
+  // The old threshold of 30° per event (~1 800 °/s at 60 Hz) silently rejected
+  // ALL fast pumping — that was the root cause of "reed makes a slight sound
+  // and stops."  We now clamp rather than reject: cap each delta at 90° so a
+  // very large jump contributes at most a fixed amount rather than zero.
+  if (!motionActive && lastBeta !== null) {
+    const db = Math.min(Math.abs(beta  - lastBeta),  90);
+    const dg = Math.min(Math.abs(gamma - lastGamma), 90);
+    // Reject only truly impossible jumps (> 90° between events ≈ wrap-around artefact)
+    if (Math.abs(beta - lastBeta) < 90 && Math.abs(gamma - lastGamma) < 90) {
       const motion = db * 0.9 + dg * 0.5;
       if (motion > 0.2) bellows = Math.min(1, bellows + motion * 0.02 * BELLOW_GYRO_SCALE);
     }
   }
   lastBeta = beta; lastGamma = gamma;
 
-  // Bubble visualiser
+  // Bubble visualiser (always runs regardless of motionActive)
   const bx = Math.max(-1, Math.min(1, gamma / 45));
   const by = Math.max(-1, Math.min(1, (beta - 45) / 45));
   document.getElementById('gyro-bubble').style.transform =
@@ -1407,9 +1425,21 @@ function handleOrientation(e) {
 function handleDeviceMotion(e) {
   const rr = e.rotationRate;
   if (rr) {
+    // rotationRate is instantaneous angular velocity (deg/s) — no large-delta
+    // rejection needed, so rapid pumping always registers correctly.
     const speed = Math.abs(rr.beta ?? 0) * 0.7 + Math.abs(rr.gamma ?? 0) * 0.5 + Math.abs(rr.alpha ?? 0) * 0.2;
-    if (speed > 5) bellows = Math.min(1, bellows + (speed / 300) * BELLOW_GYRO_SCALE);
+    if (speed > 5) {
+      if (!gyroActive) {
+        gyroActive = true;
+        useGyro    = true;
+        document.getElementById('status-badge').textContent = 'Gyro Active';
+        document.getElementById('status-badge').classList.add('active');
+      }
+      motionActive = true; // signal handleOrientation to skip bellows (avoid double-counting)
+      bellows = Math.min(1, bellows + (speed / 300) * BELLOW_GYRO_SCALE);
+    }
   }
+  // Bubble visualiser uses absolute orientation from DeviceMotionEvent's beta/gamma
   const beta = e.beta ?? 0, gamma = e.gamma ?? 0;
   const bx = Math.max(-1, Math.min(1, gamma / 45));
   const by = Math.max(-1, Math.min(1, (beta - 45) / 45));
@@ -1452,10 +1482,16 @@ async function requestGyro() {
     return;
   }
 
-  // Android + others — no permission API, fires freely over HTTPS
+  // Android + others — no permission API needed, both events fire freely over HTTPS.
+  // Attach devicemotion first (rotationRate — no large-delta rejection problem).
+  // deviceorientation is attached as well for the bubble visualiser and as a
+  // fallback for browsers that don't support rotationRate.
   if (typeof DeviceOrientationEvent !== 'undefined') {
     readout.textContent = 'Connecting gyro…';
     window.addEventListener('deviceorientation', handleOrientation, { passive: true });
+    if (typeof DeviceMotionEvent !== 'undefined') {
+      window.addEventListener('devicemotion', handleDeviceMotion, { passive: true });
+    }
     setTimeout(() => { if (!gyroActive) readout.textContent = 'No gyro — hold Space / keyboard to play'; }, 2000);
     return;
   }
