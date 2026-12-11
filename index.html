@@ -1989,8 +1989,20 @@ function buildKbMap() {
   SCALES[currentScale].keys.forEach(k => { kbMap[k.kb.toLowerCase()] = k.semitone; });
 }
 
+// Physical keys currently held down. Key auto-repeat must NOT retrigger a note: browsers flag repeats with
+// e.repeat, but some Android keyboards / IMEs deliver them as fresh keydowns with repeat=false. Each one
+// would restart the note's attack from silence every ~35 ms (the note never gets past its first few ms —
+// heard as "a slight sound and it stops"). So we track held keys ourselves instead of trusting the flag.
+const heldKeys = new Map();   // key id → number of auto-repeat keydowns swallowed while held
+
 window.addEventListener('keydown', e => {
-  if (e.repeat) return;
+  const id = e.code || e.key;
+  if (e.repeat || heldKeys.has(id)) {
+    if (heldKeys.has(id)) heldKeys.set(id, heldKeys.get(id) + 1);
+    return;
+  }
+  heldKeys.set(id, 0);
+
   const key = e.key.toLowerCase();
   if (key === ' ') { initAudio(); bellowsPumpActive = true; return; }
   // Backtick toggles the debug panel — NOT a letter: every letter A–Z is a note key
@@ -2002,9 +2014,20 @@ window.addEventListener('keydown', e => {
   }
 });
 window.addEventListener('keyup', e => {
+  const id = e.code || e.key;
+  const swallowed = heldKeys.get(id);
+  heldKeys.delete(id);
+  if (swallowed > 0) dbg(`⌨ ${id}: ${swallowed} auto-repeat keydowns ignored`, 'info');
+
   const key = e.key.toLowerCase();
   if (key === ' ') { bellowsPumpActive = false; return; }
   if (kbMap[key] !== undefined && playMode !== 'drone') stopNote(kbMap[key], 'keyup');
+});
+// If the window loses focus the matching keyup never arrives — don't leave keys / notes / pump stuck on.
+window.addEventListener('blur', () => {
+  heldKeys.clear();
+  bellowsPumpActive = false;
+  if (playMode !== 'drone') stopAllNotes();
 });
 
 /* ─── PARTICLES ─── */

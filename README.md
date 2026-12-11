@@ -105,7 +105,7 @@ Tap **DBG** in the header (or press the backtick `` ` `` key) to open a live pan
 - **Pump** meter — how hard you are rocking / pumping right now (this sets the bellows level)
 - **MISMATCH** — bellows is open and a note has fully sounded (>150 ms, i.e. past its attack) but the output is silent
 - **CLIP** — output peak hit 0 dBFS
-- Log entries explain *why* a note ended (`pointerup`, `pointercancel`, `lostcapture`, `keyup`…), flag a key **RETRIGGER**ed while still held, and report if a sample **ENDED while held**, the AudioContext changing state, or the page being hidden
+- Log entries explain *why* a note ended (`pointerup`, `pointercancel`, `lostcapture`, `keyup`…), flag a key **RETRIGGER**ed while still held, note that a held key's **auto-repeat was ignored**, and report if a sample **ENDED while held**, the AudioContext changing state, or the page being hidden
 
 ---
 
