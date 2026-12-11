@@ -81,7 +81,7 @@ Black:  W  E  R  T  Y  U  I  O
 The bellows are an **air reservoir**, like the real thing:
 
 - **Pumping fills it, and how hard you pump sets how full.** Gentle rocking gives a soft tone, vigorous rocking opens it fully.
-- **Air is only used up by playing (or slowly leaks).** A held note tapers gently — roughly half-pressure after 20 s with one note, faster with chords, much slower with nothing playing. It does not fade on a fixed timer.
+- **Air is only used up by playing (or slowly leaks).** A held note tapers gently — roughly half-pressure after 14 s with one note, faster with chords, slower with nothing playing (about 43 s). It does not fade on a fixed timer.
 - Keep pumping to hold the volume up, in any play mode.
 
 The feel is set by four constants at the top of the bellows engine in `index.html` (`LEAK_IDLE_S`, `DRAIN_PLAY_S`, `PUMP_SPEED_FULL`, `PUMP_DEADZONE`).
