@@ -14,11 +14,15 @@ A gyroscope-powered harmonium built on Gajraj Mohini's iHarmonium project — ex
 
 | Platform | Steps |
 |----------|-------|
-| Android Chrome/Edge | Menu (⋮) → Add to Home screen |
+| Android Chrome/Edge | Menu (⋮) → Install app / Add to Home screen |
 | iOS Safari | Share → Add to Home Screen |
 | Desktop Chrome/Edge | Install icon (⊕) in address bar |
 
-Works offline after first session — samples cache automatically.
+**Offline:** after the first session the app shell, fonts and all harmonium samples are stored on the device and the app runs with no connection.
+
+**Updates:** the app checks for a new version each time you open it. When one has been installed, a *"Update installed — tap to reload"* banner appears; tap it when you're between notes. It never reloads by itself mid-performance.
+
+**Not updating?** Clear the site's storage (browser site settings), or uninstall and reinstall the app once.
 
 ---
 
@@ -70,8 +74,6 @@ Black:  W  E  R  T  Y  U  I  O
 
 **Play modes** — Sustain (held) · Staccato (auto-cut 200ms) · Drone (holds indefinitely)
 
-**Play modes:** Sustain (held) · Staccato (auto-cut 200ms) · Drone (holds indefinitely)
-
 ---
 
 ## Bellows
@@ -85,6 +87,36 @@ Black:  W  E  R  T  Y  U  I  O
 **Gyro not responding?** Check browser site permissions — motion sensor access is sometimes denied by default. Go to site settings → Motion sensors → Allow, then reload. Brave browser blocks this by default: Settings → Site Settings → Motion Sensors.
 
 **Best experience:** tablet + external Bluetooth keyboard. Rock the tablet for bellows with one hand, play keys with the other — close to the real split-hand technique.
+
+---
+
+## Audio debug panel
+
+Tap **DBG** in the header (or press the backtick `` ` `` key) to open a live panel that compares what the instrument *thinks* it is doing with what is actually reaching the speakers: bellows level, master-gain target vs. actual, output RMS and peak (measured after the limiter), active/pending note counts, AudioContext state and output latency, plus a timestamped event log.
+
+- **MISMATCH** — bellows is open and a note has fully sounded (>150 ms, i.e. past its attack) but the output is silent
+- **CLIP** — output peak hit 0 dBFS
+
+---
+
+## Development
+
+Plain static files, no build step. Serve the folder over HTTP(S) — service workers don't run from `file://`:
+
+```bash
+python3 -m http.server 8000      # then open http://localhost:8000
+```
+
+| File | Role |
+|------|------|
+| `index.html` | the whole app (markup, styles, audio engine) |
+| `sw.js` | service worker — offline caching and updates |
+| `manifest.json` | install metadata |
+| `icon-192.png`, `icon-512.png` | standard icons |
+| `icon-maskable-192.png`, `icon-maskable-512.png` | Android adaptive icons (artwork kept inside the safe zone) |
+| `apple-touch-icon.png` | iOS home-screen icon (full-bleed, iOS rounds it) |
+
+**Releasing a change:** bump `VERSION` at the top of `sw.js` whenever `index.html`, `manifest.json` or any icon changes, then commit and push. Samples and fonts live in a separate cache that survives version bumps, so users don't re-download audio.
 
 ---
 

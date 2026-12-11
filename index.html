@@ -4,12 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#1a0d06" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="G-Harmonium" />
+  <meta name="description" content="Gyroscope-powered harmonium — tilt your device to pump the bellows. Diatonic, chromatic and raga scales, reed stops, works offline." />
   <title>G-Harmonium</title>
   <link rel="manifest" href="./manifest.json" />
-  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;600&family=IM+Fell+English:ital@0;1&display=swap" rel="stylesheet" />
 
@@ -952,7 +955,7 @@
         <p>Gyroscope Bellows</p>
       </div>
       <div id="status-badge">Tap to begin</div>
-      <button id="debug-toggle-btn" title="Toggle audio debug panel (press D)">DBG</button>
+      <button id="debug-toggle-btn" title="Toggle audio debug panel (backtick ` key)">DBG</button>
     </div>
 
     <!-- BELLOWS -->
@@ -1483,7 +1486,7 @@ function startNote(semitone) {
 
   dbg(`▶ s${semitone} [${[...activeReeds].join('+')}] bel=${bellows.toFixed(2)}`, 'info');
 
-  const note = { semitone, released: false, envGain: null, filt: null, nodes: [] };
+  const note = { semitone, released: false, envGain: null, filt: null, nodes: [], startTime: audioCtx.currentTime };
   activeOscs[key] = note;
 
   const el = document.querySelector(`[data-semitone="${semitone}"]`);
@@ -1690,20 +1693,27 @@ function updateDebugMeters() {
   }
   _lastClip = isClip;
 
-  // ── Mismatch: bellows high + notes playing + output silent (rising edge only) ──
-  const noteCount  = Object.keys(activeOscs).length;
+  // ── Notes — total vs settled (settled = past the 100ms attack ramp) ──
+  const noteCount    = Object.keys(activeOscs).length;
+  const now          = audioCtx ? audioCtx.currentTime : 0;
+  const settledNotes = audioCtx ? Object.values(activeOscs).filter(
+    n => n.startTime !== undefined && (now - n.startTime) > 0.15
+  ).length : 0;
+
+  // ── Mismatch: bellows high + settled notes + output silent (rising edge only) ──
+  // We only count notes >150ms old to avoid false positives from the 100ms
+  // attack ramp — during attack the envelope is near zero by design, not a bug.
   const rmsLinear  = isFinite(rmsDb) ? Math.pow(10, rmsDb / 20) : 0;
-  const isMismatch = bellows > 0.3 && rmsLinear < 0.005 && noteCount > 0;
+  const isMismatch = bellows > 0.3 && rmsLinear < 0.005 && settledNotes > 0;
   if (isMismatch && !_lastMismatch) {
     mismatchCount++;
     document.getElementById('df-mismatch').textContent = `MISMATCH: ${mismatchCount}`;
     document.getElementById('df-mismatch').className = 'dbg-flag warn';
-    dbg(`⚠ MISMATCH — bel=${bellows.toFixed(2)} rms=${isFinite(rmsDb)?rmsDb.toFixed(1):'-∞'}dB notes=${noteCount}`, 'warn');
+    dbg(`⚠ MISMATCH — bel=${bellows.toFixed(2)} rms=${isFinite(rmsDb)?rmsDb.toFixed(1):'-∞'}dB notes=${noteCount}(${settledNotes} settled)`, 'warn');
   }
   _lastMismatch = isMismatch;
 
-  // ── Notes / flags ──
-  document.getElementById('df-notes').textContent = `NOTES: ${noteCount}`;
+  document.getElementById('df-notes').textContent = `NOTES: ${noteCount}${settledNotes < noteCount ? ' (↑'+settledNotes+')' : ''}`;
   document.getElementById('df-notes').className = noteCount > 0 ? 'dbg-flag ok' : 'dbg-flag';
 
   // ── AudioContext health ──
@@ -1713,7 +1723,9 @@ function updateDebugMeters() {
     document.getElementById('df-ctx').className   = ctxOk ? 'dbg-flag ok' : 'dbg-flag warn';
     document.getElementById('ds-time').textContent = audioCtx.currentTime.toFixed(2) + 's';
     const lat = ((audioCtx.outputLatency ?? audioCtx.baseLatency ?? 0) * 1000);
-    document.getElementById('ds-lat').textContent = lat.toFixed(1) + 'ms';
+    const latEl = document.getElementById('ds-lat');
+    latEl.textContent = lat.toFixed(1) + 'ms';
+    latEl.style.color = lat > 150 ? 'rgba(255,180,0,.85)' : 'rgba(245,237,216,.75)';
   }
   document.getElementById('ds-nodes').textContent   = Object.keys(activeOscs).length;
   document.getElementById('ds-pending').textContent = Object.keys(pendingRelease).length;
@@ -1925,7 +1937,8 @@ window.addEventListener('keydown', e => {
   if (e.repeat) return;
   const key = e.key.toLowerCase();
   if (key === ' ') { initAudio(); bellowsPumpActive = true; return; }
-  if (key === 'd' && !e.ctrlKey && !e.metaKey && !e.altKey) { toggleDebug(); return; }
+  // Backtick toggles the debug panel — NOT a letter: every letter A–Z is a note key
+  if (e.code === 'Backquote' && !e.ctrlKey && !e.metaKey && !e.altKey) { toggleDebug(); return; }
   if (kbMap[key] !== undefined) {
     initAudio();
     startNote(kbMap[key]);
@@ -2054,21 +2067,58 @@ document.getElementById('start-btn').addEventListener('click', async () => {
   badge.textContent = 'Loading samples…';
   badge.classList.add('active');
   Promise.allSettled([48,51,53,55,56,65,67].map(m => loadQueue[m] || Promise.resolve()))
-    .then(() => { badge.textContent = useGyro ? 'Gyro Active' : 'Keyboard Mode'; });
+    .then(() => { badge.textContent = useGyro ? 'Gyro Active' : 'Keyboard Mode'; warmSampleCache(); });
 });
 
 /* ─── INIT ─── */
 buildKeyboard();
 buildKbMap();
 
-/* ─── SERVICE WORKER ─── */
+/* ─── SERVICE WORKER / PWA UPDATES ─── */
+// A new service worker activates immediately (skipWaiting + clients.claim), but the page that is
+// already open keeps running the old code. We never auto-reload — that would cut off a note being
+// played — so we show a small "tap to reload" toast instead.
+function showUpdateToast() {
+  if (document.getElementById('update-toast')) return;
+  const t = document.createElement('button');
+  t.id = 'update-toast';
+  t.textContent = 'Update installed — tap to reload';
+  t.style.cssText =
+    'position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);transform:translateX(-50%);' +
+    'z-index:1000;padding:9px 16px;border-radius:20px;border:1px solid var(--gold2);' +
+    'background:rgba(26,13,6,.96);color:var(--gold2);font:600 .8rem "Cormorant Garamond",serif;' +
+    'letter-spacing:.06em;box-shadow:0 4px 18px rgba(0,0,0,.6);cursor:pointer;touch-action:manipulation;';
+  t.addEventListener('click', () => location.reload());
+  document.body.appendChild(t);
+}
+
 if ('serviceWorker' in navigator) {
+  const hadController = !!navigator.serviceWorker.controller;   // false on the very first install
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController) showUpdateToast();
+  });
   window.addEventListener('load', () => {
     const swUrl = new URL('./sw.js', document.baseURI).href;
     navigator.serviceWorker.register(swUrl, { scope: './' })
-      .then(reg => console.log('SW:', reg.scope))
-      .catch(e  => console.warn('SW failed:', e));
+      .then(reg => {
+        console.log('SW:', reg.scope);
+        // Installed PWAs can stay alive for days — look for a new version whenever the app is foregrounded.
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') reg.update().catch(() => {});
+        });
+      })
+      .catch(e => console.warn('SW failed:', e));
   });
+}
+
+// Ask the service worker to keep every sample for offline use. The very first visit isn't controlled
+// by the worker yet, so the samples fetched at start-up only land in the HTTP cache, not the offline one.
+function warmSampleCache() {
+  if (!('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.ready.then(reg => {
+    const urls = [...new Set(Object.values(SAMPLE_MAP))].map(freesoundUrl);
+    reg.active?.postMessage({ type: 'CACHE_URLS', urls });
+  }).catch(() => {});
 }
 </script>
 </body>
