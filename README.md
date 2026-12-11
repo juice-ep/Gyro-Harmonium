@@ -78,6 +78,14 @@ Black:  W  E  R  T  Y  U  I  O
 
 ## Bellows
 
+The bellows are an **air reservoir**, like the real thing:
+
+- **Pumping fills it, and how hard you pump sets how full.** Gentle rocking gives a soft tone, vigorous rocking opens it fully.
+- **Air is only used up by playing (or slowly leaks).** A held note tapers gently — roughly half-pressure after 20 s with one note, faster with chords, much slower with nothing playing. It does not fade on a fixed timer.
+- Keep pumping to hold the volume up, in any play mode.
+
+The feel is set by four constants at the top of the bellows engine in `index.html` (`LEAK_IDLE_S`, `DRAIN_PLAY_S`, `PUMP_SPEED_FULL`, `PUMP_DEADZONE`).
+
 | Device | Method | Notes |
 |--------|--------|-------|
 | Phone / tablet | Tilt or rock the device | Gyroscope required — all modern mobiles/tablets |
@@ -94,8 +102,10 @@ Black:  W  E  R  T  Y  U  I  O
 
 Tap **DBG** in the header (or press the backtick `` ` `` key) to open a live panel that compares what the instrument *thinks* it is doing with what is actually reaching the speakers: bellows level, master-gain target vs. actual, output RMS and peak (measured after the limiter), active/pending note counts, AudioContext state and output latency, plus a timestamped event log.
 
+- **Pump** meter — how hard you are rocking / pumping right now (this sets the bellows level)
 - **MISMATCH** — bellows is open and a note has fully sounded (>150 ms, i.e. past its attack) but the output is silent
 - **CLIP** — output peak hit 0 dBFS
+- Log entries explain *why* a note ended (`pointerup`, `pointercancel`, `lostcapture`, `keyup`…), flag a key **RETRIGGER**ed while still held, and report if a sample **ENDED while held**, the AudioContext changing state, or the page being hidden
 
 ---
 

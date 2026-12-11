@@ -853,6 +853,7 @@
       transition: width .08s linear;
     }
     .dbg-bar-fill.bellows   { background: linear-gradient(90deg, #8b4a1a, var(--gold)); }
+    .dbg-bar-fill.pump      { background: rgba(200,120,255,.75); }
     .dbg-bar-fill.gain-tgt  { background: rgba(100,180,255,.75); }
     .dbg-bar-fill.gain-act  { background: rgba(100,255,180,.75); }
     .dbg-bar-fill.rms       { background: rgba(255,180,80,.85); }
@@ -1054,6 +1055,11 @@
       <div class="dbg-label">Bellows</div>
       <div class="dbg-bar-track"><div class="dbg-bar-fill bellows" id="dm-bellows"></div></div>
       <div class="dbg-val" id="dv-bellows">0.000</div>
+    </div>
+    <div class="dbg-row">
+      <div class="dbg-label">Pump</div>
+      <div class="dbg-bar-track"><div class="dbg-bar-fill pump" id="dm-pump"></div></div>
+      <div class="dbg-val" id="dv-pump">0.000</div>
     </div>
     <div class="dbg-row">
       <div class="dbg-label">Gain Tgt</div>
@@ -1321,6 +1327,7 @@ let currentScale = 'pentatonic';
 let playMode = 'sustain';
 let useGyro = false;
 let gyroActive = false;
+let lastOrientTs = 0;
 let motionActive = false; // true once devicemotion rotationRate fires — preferred over delta orientation
 let bellowsPumpActive = false;
 
@@ -1426,6 +1433,8 @@ function initAudio() {
   limiterNode.connect(analyserNode);
   analyserNode.connect(audioCtx.destination);
 
+  audioCtx.onstatechange = () => dbg(`AudioContext → ${audioCtx.state}`, audioCtx.state === 'running' ? 'info' : 'warn');
+
   buildReverb(audioCtx);
   preloadCoreSamples();
   dbg(`Audio init: ${audioCtx.sampleRate} Hz / lat ${((audioCtx.outputLatency||audioCtx.baseLatency||0)*1000).toFixed(1)}ms`, 'info');
@@ -1433,10 +1442,13 @@ function initAudio() {
 
 /* ─── FILTER ─── */
 let filterNodes = {};
+let _lastCutoff = 1;
 function updateFilterCutoffs() {
   if (!audioCtx) return;
   // 400 Hz (soft/muffled) → 2200 Hz (full, warm) — no brightness, just body
   const cutoff = 300 * Math.pow(3500/300, Math.max(0.02, bellows)); // wider = more expressive timbre pump
+  if (Math.abs(cutoff - _lastCutoff) / _lastCutoff < 0.01) return;   // skip no-op automation events
+  _lastCutoff = cutoff;
   Object.values(filterNodes).forEach(f => f.frequency.setTargetAtTime(cutoff, audioCtx.currentTime, 0.06));
 }
 
@@ -1482,7 +1494,13 @@ function startNote(semitone) {
 
   // Fast retrigger: cut any existing note on this key (active or pending)
   // immediately and cleanly — guarantees no orphaned nodes either way.
-  if (activeOscs[key]) releaseNote(key, 20);
+  const prev = activeOscs[key];
+  if (prev) {
+    // A key that is already sounding got started again — the old note is cut and the new one re-attacks
+    // from silence. In a held note this is what "sound keeps restarting / dies" looks like.
+    dbg(`↻ RETRIGGER s${semitone} — ${((audioCtx.currentTime - prev.startTime) * 1000).toFixed(0)}ms after its previous start`, 'warn');
+    releaseNote(key, 20);
+  }
 
   dbg(`▶ s${semitone} [${[...activeReeds].join('+')}] bel=${bellows.toFixed(2)}`, 'info');
 
@@ -1549,6 +1567,7 @@ function startNote(semitone) {
         osc.type = 'sawtooth';
         osc.frequency.value = 440 * Math.pow(2, (targetMidi - 69) / 12);
         osc.connect(voiceGain);
+        osc.onended = () => { if (!note.released) dbg(`✖ s${semitone} oscillator ENDED while held`, 'error'); };
         osc.start(t0);
         note.nodes.push(osc);
       } else {
@@ -1559,6 +1578,10 @@ function startNote(semitone) {
         src.loopStart = buffer.duration * 0.18;
         src.loopEnd   = buffer.duration * 0.92;
         src.connect(voiceGain);
+        // A looping source should never end by itself. If it does while the key is still held, say so.
+        src.onended = () => {
+          if (!note.released) dbg(`✖ s${semitone} sample ENDED while held after ${(audioCtx.currentTime - note.startTime).toFixed(1)}s (loop ${src.loop}, ${buffer.duration.toFixed(1)}s buffer)`, 'error');
+        };
         src.start(t0);
         note.nodes.push(src);
       }
@@ -1567,7 +1590,7 @@ function startNote(semitone) {
   }
 
   Promise.all(loadPromises).then(() => {
-    if (playMode === 'staccato' && !note.released) setTimeout(() => stopNote(semitone), 200);
+    if (playMode === 'staccato' && !note.released) setTimeout(() => stopNote(semitone, 'staccato'), 200);
   });
 }
 
@@ -1577,45 +1600,82 @@ function startNote(semitone) {
 // guaranteeing every created node is eventually disconnected.
 const pendingRelease = {};
 
-function stopNote(semitone) {
+function stopNote(semitone, why = 'release') {
   const key = `s${semitone}`;
   if (!activeOscs[key]) return;
   const el = document.querySelector(`[data-semitone="${semitone}"]`);
   if (el) el.classList.remove('pressed');
-  dbg(`■ s${semitone} bel=${bellows.toFixed(2)}`, 'info');
+  const held = audioCtx ? (audioCtx.currentTime - activeOscs[key].startTime) : 0;
+  dbg(`■ s${semitone} [${why}] held ${held.toFixed(2)}s bel=${bellows.toFixed(2)}`, why === 'pointercancel' || why === 'lostcapture' ? 'warn' : 'info');
   releaseNote(key, 120); // 120ms release tail
 }
 
 function stopAllNotes() {
   [...Object.keys(activeOscs)].forEach(k => {
     const sem = activeOscs[k]?.semitone;
-    if (sem !== undefined) stopNote(sem);
+    if (sem !== undefined) stopNote(sem, 'stopAll');
   });
 }
 
-/* ─── BELLOWS ENGINE ─── */
-const BELLOW_DECAY     = 0.993; // half-volume at ~4s, inaudible at ~15s — modulation + sustain
-const BELLOW_PUMP_RATE = 0.045;
-const BELLOW_GYRO_SCALE = 1.8;
+/* ─── BELLOWS ENGINE ───────────────────────────────────────────────
+   The bellows are an AIR RESERVOIR (pressure 0‥1), like a real harmonium:
+     • pumping fills it — and HOW HARD you pump sets how high it fills
+       (gentle rocking ≈ soft, vigorous rocking = full), instead of every
+       motion slamming it to 1.0 as before
+     • pressure only falls by air being used or leaking, not on a fixed timer:
+         – no note sounding  → very slow leak   (half-life LEAK_IDLE_S)
+         – note(s) sounding  → slow consumption (half-life DRAIN_PLAY_S for one
+                               note, faster with more notes)
+   Tune the feel with the four constants below.
+   ─────────────────────────────────────────────────────────────── */
+const TICK_S          = 0.04;   // engine tick (setInterval below)
+const LEAK_IDLE_S     = 60;     // seconds for pressure to halve with nothing playing
+const DRAIN_PLAY_S    = 20;     // seconds for pressure to halve with ONE note held
+const PUMP_SPEED_FULL = 90;     // rocking speed (weighted °/s) that fills the bellows completely
+const PUMP_DEADZONE   = 4;      // ignore sensor noise below this (°/s)
+const BELLOW_PUMP_RATE = 0.045; // Space / PUMP button: pressure added per tick
+const halfLifeFactor  = s => Math.pow(0.5, TICK_S / s);
+const LEAK_IDLE  = halfLifeFactor(LEAK_IDLE_S);
+const DRAIN_PLAY = halfLifeFactor(DRAIN_PLAY_S);
+
+let motionPeak = 0;   // strongest rocking speed seen since the last tick
+let pumpEnv    = 0;   // smoothed pump intensity 0‥1 (shown in debug panel)
+function registerMotion(weightedSpeed) { if (weightedSpeed > motionPeak) motionPeak = weightedSpeed; }
+
+let _lastGainTarget = -1;
 
 setInterval(() => {
-  bellows *= BELLOW_DECAY;
+  // 1. pump intensity this tick (peak-held so the zero-crossings of a rocking motion don't read as "stopped")
+  const inflow = Math.min(1, Math.max(0, (motionPeak - PUMP_DEADZONE) / (PUMP_SPEED_FULL - PUMP_DEADZONE)));
+  motionPeak = 0;
+  pumpEnv = inflow > pumpEnv ? pumpEnv + (inflow - pumpEnv) * 0.5 : pumpEnv * 0.9;
+
+  // 2. pressure: pumping fills toward the pump intensity; otherwise it only leaks / is consumed
+  if (pumpEnv > bellows) {
+    bellows += (pumpEnv - bellows) * 0.25;
+  } else {
+    const n = Object.keys(activeOscs).length;
+    bellows *= n > 0 ? Math.pow(DRAIN_PLAY, 1 + 0.35 * (Math.min(n, 4) - 1)) : LEAK_IDLE;
+  }
+  if (bellowsPumpActive) bellows += BELLOW_PUMP_RATE;
   bellows = Math.max(0, Math.min(1, bellows));
-  if (bellowsPumpActive) bellows = Math.min(1, bellows + BELLOW_PUMP_RATE);
+  if (bellows < 0.0005) bellows = 0;
+
   document.getElementById('bellows-fill').style.width = (bellows * 100) + '%';
+
   if (masterGain && audioCtx) {
-    // Cancel accumulated automation events before setting the new target.
-    // Without this, repeated setTargetAtTime calls stack up in the timeline,
-    // which can cause unexpected gain behaviour on some browsers during rapid
-    // pumping. cancelScheduledValues + setValueAtTime anchors the CURRENT
-    // gain so the next exponential ramp starts from a known value.
-    const t = audioCtx.currentTime;
-    masterGain.gain.cancelScheduledValues(t);
-    masterGain.gain.setValueAtTime(masterGain.gain.value, t);
-    masterGain.gain.setTargetAtTime(bellows * 0.9, t, 0.06); // TC 0.06 for smoother ride
+    // Only touch the AudioParam when the target actually moved. Scheduling a new automation event every
+    // 40 ms (even for an unchanged value) piles events up in the param timeline — and the timeline is only
+    // pruned while the node is processing, i.e. while sound is playing — which can bog down the audio thread
+    // on slower devices. No .value read either: it goes stale while the node is idle.
+    const target = bellows * 0.9;
+    if (Math.abs(target - _lastGainTarget) > 0.003 || (target === 0 && _lastGainTarget !== 0)) {
+      _lastGainTarget = target;
+      masterGain.gain.setTargetAtTime(target, audioCtx.currentTime, 0.05);
+    }
     updateFilterCutoffs();
   }
-}, 40);
+}, TICK_S * 1000);
 
 /* ─── DEBUG FUNCTIONS ─── */
 
@@ -1648,13 +1708,17 @@ function updateDebugMeters() {
   document.getElementById('dm-bellows').style.width = (bellows * 100) + '%';
   document.getElementById('dv-bellows').textContent = bellows.toFixed(3);
 
+  // ── pump intensity (how hard the player is rocking / pumping right now) ──
+  document.getElementById('dm-pump').style.width = (pumpEnv * 100) + '%';
+  document.getElementById('dv-pump').textContent = pumpEnv.toFixed(3);
+
   // ── masterGain ──
   const gainTarget = masterGain ? Math.min(1, bellows * 0.9) : 0;
   const gainActual = masterGain ? masterGain.gain.value : 0;
   document.getElementById('dm-gain-tgt').style.width = (gainTarget * 100) + '%';
   document.getElementById('dv-gain-tgt').textContent = gainTarget.toFixed(3);
   document.getElementById('dm-gain-act').style.width = (Math.min(1, gainActual) * 100) + '%';
-  document.getElementById('dv-gain-act').textContent = gainActual.toFixed(3);
+  document.getElementById('dv-gain-act').textContent = gainActual.toFixed(3) + (Object.keys(activeOscs).length ? '' : '*');  // * = node idle, value may be stale
 
   // ── AnalyserNode — real output level ──
   let rmsDb = -Infinity, peakAbs = 0;
@@ -1759,24 +1823,16 @@ function handleOrientation(e) {
     document.getElementById('status-badge').classList.add('active');
   }
 
-  // Delta-based bellows — used only as FALLBACK when devicemotion (rotationRate)
-  // is not available.  motionActive is set true by handleDeviceMotion on first
-  // meaningful motion event; once set we skip the delta path to avoid
-  // double-counting bellows (both events fire on iOS and modern Android).
-  //
-  // The old threshold of 30° per event (~1 800 °/s at 60 Hz) silently rejected
-  // ALL fast pumping — that was the root cause of "reed makes a slight sound
-  // and stops."  We now clamp rather than reject: cap each delta at 90° so a
-  // very large jump contributes at most a fixed amount rather than zero.
+  // Delta-based pump — used only as FALLBACK when devicemotion (rotationRate) is not available.
+  // (motionActive is set by handleDeviceMotion; once set we skip this to avoid double-counting.)
+  // Converted to °/s so it reads on the same scale as rotationRate. Deltas are clamped, not rejected:
+  // the old "ignore > 30° per event" rule threw away every fast pump.
   if (!motionActive && lastBeta !== null) {
-    const db = Math.min(Math.abs(beta  - lastBeta),  90);
-    const dg = Math.min(Math.abs(gamma - lastGamma), 90);
-    // Reject only truly impossible jumps (> 90° between events ≈ wrap-around artefact)
-    if (Math.abs(beta - lastBeta) < 90 && Math.abs(gamma - lastGamma) < 90) {
-      const motion = db * 0.9 + dg * 0.5;
-      if (motion > 0.2) bellows = Math.min(1, bellows + motion * 0.02 * BELLOW_GYRO_SCALE);
-    }
+    const dt = Math.max(0.008, Math.min(0.1, (e.timeStamp - lastOrientTs) / 1000));
+    const db = Math.abs(beta - lastBeta), dg = Math.abs(gamma - lastGamma);
+    if (db < 90 && dg < 90) registerMotion((db * 0.7 + dg * 0.5) / dt);
   }
+  lastOrientTs = e.timeStamp;
   lastBeta = beta; lastGamma = gamma;
 
   // Bubble visualiser (always runs regardless of motionActive)
@@ -1803,7 +1859,7 @@ function handleDeviceMotion(e) {
       }
       if (!motionActive) dbg(`📡 devicemotion active speed=${speed.toFixed(1)}°/s`, 'info');
       motionActive = true; // signal handleOrientation to skip bellows (avoid double-counting)
-      bellows = Math.min(1, bellows + (speed / 300) * BELLOW_GYRO_SCALE);
+      registerMotion(speed);   // pump intensity is read by the bellows engine each tick
     }
   }
   // Bubble visualiser uses absolute orientation from DeviceMotionEvent's beta/gamma
@@ -1908,17 +1964,17 @@ function buildKeyboard() {
     el.addEventListener('pointerup', e => {
       e.preventDefault();
       activePointers.delete(e.pointerId);
-      if (playMode !== 'drone') stopNote(k.semitone);
+      if (playMode !== 'drone') stopNote(k.semitone, 'pointerup');
     });
     el.addEventListener('pointercancel', e => {
       e.preventDefault();
       activePointers.delete(e.pointerId);
-      if (playMode !== 'drone') stopNote(k.semitone);
+      if (playMode !== 'drone') stopNote(k.semitone, 'pointercancel');
     });
     el.addEventListener('lostpointercapture', e => {
       if (activePointers.has(e.pointerId)) {
         activePointers.delete(e.pointerId);
-        if (playMode !== 'drone') stopNote(k.semitone);
+        if (playMode !== 'drone') stopNote(k.semitone, 'lostcapture');
       }
     });
 
@@ -1948,7 +2004,7 @@ window.addEventListener('keydown', e => {
 window.addEventListener('keyup', e => {
   const key = e.key.toLowerCase();
   if (key === ' ') { bellowsPumpActive = false; return; }
-  if (kbMap[key] !== undefined && playMode !== 'drone') stopNote(kbMap[key]);
+  if (kbMap[key] !== undefined && playMode !== 'drone') stopNote(kbMap[key], 'keyup');
 });
 
 /* ─── PARTICLES ─── */
@@ -2071,6 +2127,9 @@ document.getElementById('start-btn').addEventListener('click', async () => {
 });
 
 /* ─── INIT ─── */
+// A long-press on Android raises a context menu, which can cancel the touch that is holding a note.
+document.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('visibilitychange', () => dbg(`page ${document.visibilityState}`, document.visibilityState === 'hidden' ? 'warn' : 'info'));
 buildKeyboard();
 buildKbMap();
 
