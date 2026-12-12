@@ -1629,8 +1629,8 @@ function stopAllNotes() {
    Tune the feel with the four constants below.
    ─────────────────────────────────────────────────────────────── */
 const TICK_S          = 0.04;   // engine tick (setInterval below)
-const LEAK_IDLE_S     = 43;     // seconds for pressure to halve with nothing playing
-const DRAIN_PLAY_S    = 14.3;   // seconds for pressure to halve with ONE note held
+const LEAK_IDLE_S     = 30;     // seconds for pressure to halve with nothing playing
+const DRAIN_PLAY_S    = 10;     // seconds for pressure to halve with ONE note held
 const PUMP_SPEED_FULL = 90;     // rocking speed (weighted °/s) that fills the bellows completely
 const PUMP_DEADZONE   = 4;      // ignore sensor noise below this (°/s)
 const BELLOW_PUMP_RATE = 0.045; // Space / PUMP button: pressure added per tick

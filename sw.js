@@ -12,7 +12,7 @@
  *
  * RELEASING: bump VERSION below whenever any shell file changes (index.html, manifest.json, icons).
  */
-const VERSION = 'v6';
+const VERSION = 'v7';
 
 const SHELL_CACHE   = `harmonium-shell-${VERSION}`;
 const RUNTIME_CACHE = 'harmonium-runtime-v1';
