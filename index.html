@@ -1308,7 +1308,7 @@ const SCALES = {
    Coupler= add octave above male/female    (vol 0.50 — full, layered)
    Each active reed spawns its own source node through the shared filter.
    ─────────────────────────────────────────────────────────────── */
-const activeReeds = new Set(['male']); // default: male only
+const activeReeds = new Set(['bass','female']); // default: bass+female instead of male only
 
 // Volume and octave offset per reed voice
 const REED_CONFIG = {
